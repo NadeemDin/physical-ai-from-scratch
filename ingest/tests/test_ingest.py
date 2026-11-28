@@ -15,7 +15,7 @@ class FakeMsg:
 class FakeConn:
     """Records every execute() call instead of running SQL."""
 
-    def __init__(self, equipment_id=1):
+    def __init__(self, equipment_id: int | None = 1):
         self.equipment_id = equipment_id
         self.calls = []
 
