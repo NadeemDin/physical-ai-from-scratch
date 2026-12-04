@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+import psycopg
 import pytest
 
 import ingest
@@ -27,6 +28,17 @@ class FakeConn:
         if self.equipment_id is None:
             return None
         return (self.equipment_id,)
+
+
+class FakeBrokenConn:
+    """A connection whose database has gone away: every execute() raises."""
+
+    def __init__(self):
+        self.calls = []
+
+    def execute(self, sql, params=None):
+        self.calls.append((sql, params))
+        raise psycopg.OperationalError("database is down")
 
 
 @pytest.fixture
@@ -131,3 +143,20 @@ def test_message_dropped_when_too_soon_to_reconnect(monkeypatch):
     assert ingest.next_reconnect_at == 105.0
     assert ingest.db_down_since == 100.0
     assert len(fake.calls) == 0
+
+
+def test_outage_starts_when_execute_fails(monkeypatch):
+    fake = FakeBrokenConn()
+    monkeypatch.setattr(ingest, "conn", fake)
+    monkeypatch.setattr(ingest, "equipment_ids", {})
+    monkeypatch.setattr(ingest, "db_down_since", None)
+    monkeypatch.setattr(ingest, "lost_messages", 0)
+    monkeypatch.setattr(ingest.time, "monotonic", lambda: 100.0)
+    msg = FakeMsg("rig/fan1/features", b'{"duty": 40, "rpm": 1440}')
+
+    ingest.on_message(None, None, msg)
+
+    assert ingest.db_down_since == 100.0
+    assert ingest.lost_messages == 1
+    assert ingest.next_reconnect_at == 105.00
+    assert len(fake.calls) == 1
