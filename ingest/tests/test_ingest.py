@@ -160,3 +160,23 @@ def test_outage_starts_when_execute_fails(monkeypatch):
     assert ingest.lost_messages == 1
     assert ingest.next_reconnect_at == 105.00
     assert len(fake.calls) == 1
+
+
+def test_outage_globals_unchanged_when_database_up(fake_conn, monkeypatch):
+
+    monkeypatch.setattr(ingest, "db_down_since", None)
+    monkeypatch.setattr(ingest, "lost_messages", 0)
+    monkeypatch.setattr(ingest, "next_reconnect_at", 0.0)
+
+    msg = FakeMsg("rig/fan1/features", b'{"duty": 40, "rpm": 1440}')
+
+    ingest.on_message(None, None, msg)
+    
+    assert len(fake_conn.calls) == 2
+    sql, values = fake_conn.calls[1]
+    assert sql == ingest.INSERT_READING_SQL
+    assert ingest.db_down_since is None
+    assert ingest.lost_messages == 0
+    assert ingest.next_reconnect_at == 0.0
+    
+    
