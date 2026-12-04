@@ -113,3 +113,21 @@ def test_select_skipped_when_equipment_in_cache(fake_conn):
 
     for sql, _values in fake_conn.calls[1:3]:
         assert sql == ingest.INSERT_READING_SQL
+
+
+def test_message_dropped_when_too_soon_to_reconnect(monkeypatch):
+    fake = FakeConn(equipment_id=None)
+    monkeypatch.setattr(ingest, "conn", fake)
+    monkeypatch.setattr(ingest, "equipment_ids", {})
+    monkeypatch.setattr(ingest, "db_down_since", 100.0)
+    monkeypatch.setattr(ingest, "lost_messages", 2)
+    monkeypatch.setattr(ingest, "next_reconnect_at", 105.0)
+    monkeypatch.setattr(ingest.time, "monotonic", lambda: 102.0)
+    msg = FakeMsg("rig/fan1/features", b'{"duty": 40, "rpm": 1440}')
+
+    ingest.on_message(None, None, msg)
+
+    assert ingest.lost_messages == 3
+    assert ingest.next_reconnect_at == 105.0
+    assert ingest.db_down_since == 100.0
+    assert len(fake.calls) == 0
