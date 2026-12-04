@@ -85,7 +85,7 @@ def test_bad_message_is_rejected(fake_conn, payload, expected_error):
     assert values[3] == expected_error
 
 
-def test_equipment_is_unknown(monkeypatch):
+def test_unknown_equipment_is_rejected(monkeypatch):
     fake = FakeConn(equipment_id=None)
     monkeypatch.setattr(ingest, "conn", fake)
     monkeypatch.setattr(ingest, "equipment_ids", {})
