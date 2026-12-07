@@ -226,3 +226,17 @@ def test_message_stored_when_reconnect_works(monkeypatch):
     assert ingest.conn is new_fake
     sql, _values = new_fake.calls[1]
     assert sql == ingest.INSERT_READING_SQL
+
+
+def test_message_with_missing_keys_is_stored_with_warning(fake_conn, caplog):
+    msg = FakeMsg("rig/fan1/features", b'{"duty": 40}')
+    ts = datetime(2026, 12, 7, tzinfo=UTC)
+
+    ingest.handle_message(msg, ts)
+
+    assert len(fake_conn.calls) == 2
+    sql, _values = fake_conn.calls[1]
+    assert sql == ingest.INSERT_READING_SQL
+    assert "payload missing" in caplog.text
+    assert "rpm" in caplog.text
+    assert "duty" not in caplog.text
