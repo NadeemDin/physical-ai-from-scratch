@@ -171,12 +171,34 @@ def test_outage_globals_unchanged_when_database_up(fake_conn, monkeypatch):
     msg = FakeMsg("rig/fan1/features", b'{"duty": 40, "rpm": 1440}')
 
     ingest.on_message(None, None, msg)
-    
+
     assert len(fake_conn.calls) == 2
     sql, values = fake_conn.calls[1]
     assert sql == ingest.INSERT_READING_SQL
     assert ingest.db_down_since is None
     assert ingest.lost_messages == 0
     assert ingest.next_reconnect_at == 0.0
-    
-    
+
+
+def test_outage_continues_when_reconnect_fails(monkeypatch):
+    fake = FakeConn(equipment_id=None)
+    monkeypatch.setattr(ingest, "conn", fake)
+    monkeypatch.setattr(ingest, "equipment_ids", {})
+    monkeypatch.setattr(ingest, "db_down_since", 100.0)
+    monkeypatch.setattr(ingest, "lost_messages", 2)
+    monkeypatch.setattr(ingest, "next_reconnect_at", 105.0)
+    monkeypatch.setattr(ingest.time, "monotonic", lambda: 106.0)
+    msg = FakeMsg("rig/fan1/features", b'{"duty": 40, "rpm": 1440}')
+
+    def broken_connect_db():
+        raise psycopg.OperationalError("database is down")
+
+    monkeypatch.setattr(ingest, "connect_db", broken_connect_db)
+
+    ingest.on_message(None, None, msg)
+
+    assert ingest.lost_messages == 3
+    assert ingest.next_reconnect_at == 111.0
+    assert ingest.db_down_since == 100.0
+    assert len(fake.calls) == 0
+    assert ingest.conn is fake
