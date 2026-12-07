@@ -174,7 +174,7 @@ def test_outage_globals_unchanged_when_database_up(fake_conn, monkeypatch):
     ingest.on_message(None, None, msg)
 
     assert len(fake_conn.calls) == 2
-    sql, values = fake_conn.calls[1]
+    sql, _values = fake_conn.calls[1]
     assert sql == ingest.INSERT_READING_SQL
     assert ingest.db_down_since is None
     assert ingest.lost_messages == 0
