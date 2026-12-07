@@ -48,7 +48,7 @@ My background is in industrial data engineering: onboarding building-automation 
 | 0| Rig build and hardware docs | 🟩|
 | 1 | Docker, MQTT, TimescaleDB, live clusters, labelling UI | ⬜️|
 | 2| Kafka: every model reads the same live stream | ⬜️ |
-| 3 | AWS (S3, IAM, KMS) and Databricks: the training pipeline | ⬜️ | 
+| 3 | AWS (S3, IAM, KMS) with Terraform, and Databricks: the training pipeline | ⬜️ | 
 | 4| Physics model, transformer, Chronos, baselines, live comparison, explanations | ⬜️|
 | - | White paper and dataset release | ⬜️ |
 

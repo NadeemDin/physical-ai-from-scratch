@@ -147,3 +147,30 @@ Each entry records what I chose, why, and what else I considered.
 **Decision:** if the first `connect_db()` fails, the service logs an error, sets `conn = None` and starts in the outage state. It still connects to the broker. `on_message` then drops, counts and reconnects exactly as in any other outage.
 **Why:** found in the code review. Before this, a database that was down at startup crashed the service, with no retry. The broker was already retried at startup, so the two outages behaved differently. Now there is one rule for both: the service never stops because something it depends on is down. Tested: database stopped, service started, database started 19 s later → "database back after 19 s, 18 messages lost", and rows were stored again.
 **Alternatives:** retry the database in a loop before connecting to the broker (simple, but the service looks dead and nothing is counted), or let it crash and rely on Docker to restart it (works later in Compose, but hides the outage and loses the count).
+
+## Startup code lives in main() (16 Nov 2026)
+**Decision:** all the startup code in `ingest.py` (settings, logging, database, broker) is in `main()`. It runs only when the file is run directly. Importing the file only defines things.
+**Why:** it lets me import and test the functions without starting the service or touching the real database. Python runs a whole file when it is imported, so with startup code at the top level, `import ingest` would connect to the database and then wait in the MQTT loop forever. The tests would never start.
+**Alternatives:** move the functions into a separate file from the startup code. Also works, but the service is still small enough for one file.
+
+## Ruff and pytest, each for a different job (16 Nov 2026)
+**Decision:** I use `ruff check`, `ruff format` and `pytest`. Their settings are in one `pyproject.toml` at the repo root, with the ruff rules listed explicitly.
+**Why:** ruff checks my code for potential bugs without running it, and keeps the formatting standard. Pytest runs the code and checks that it does the right thing, but only the lines my tests reach. Listing the rules means that a new ruff version cannot change which checks I run.
+**Alternatives:** pytest alone (misses problems in code that no test runs), or separate tools such as flake8, black and isort (more to install and configure).
+
+## Type checking in the editor (17 Nov 2026)
+**Decision:** I use Pylance (pyright) in `standard` mode, as well as ruff and pytest. Two known warnings stay visible for now: `conn` can be `None`, and the built SQL is a plain `str`.
+**Why:** it finds wrong types without running the code. Neither warning is a live bug: `on_message` guards `conn`, and only trusted names go into the SQL text. I would rather see them until I fix them properly than hide them.
+**Alternatives:** silence them with `# type: ignore`. Quieter, but easy to forget.
+
+## Terraform for all AWS resources (1 Dec 2026)
+**Decision:** from phase 3, I define every AWS resource in Terraform, in an `infra/` folder. I create nothing by hand in the console.
+**Why:** it is repeatable, so anyone can rebuild the same setup. I can create resources for a demo and destroy them afterwards, so nothing is left running and costing money. The files are versioned in git, so I can review each change and see how the setup changed over time. Because nothing is made by hand, the files are also a complete list of the resources I use and how each one is configured.
+**Limit:** `terraform destroy` only removes what Terraform manages, so one resource made by hand breaks the rule. Budget alerts are the backup.
+**Alternatives:** the AWS console. Faster for a first try, but hard to repeat, review or fully clean up.
+
+## Unit tests use a fake database connection (7 Dec 2026)
+**Decision:** the ingest unit tests replace the database connection with a small fake class that records every call. They test the Python side of the pipeline only.
+**Why:** it lets me simulate how my code interacts with a database, without needing one. The tests are lightweight, fast and repeatable. The fake can also fail on demand, so I can test an outage without stopping a real database.
+**Limit:** they cannot catch a schema mismatch, because that happens on the database side. Integration tests with a real TimescaleDB will cover that.
+**Alternatives:** run every test against a real database. Closer to real use, but slower, it needs Docker running, and outages are hard to create on purpose.

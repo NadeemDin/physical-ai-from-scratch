@@ -236,7 +236,7 @@ flowchart TD
 - **Topic → equipment.** The topic is `rig/<mqtt_id>/features`. `get_equipment_id()` looks up the `equipment_id` once and caches it in `equipment_ids`. Unknown ids are not cached, so a fan added to the table later is found on its next message. The risk: if a fan's id changes in the table, the cache is stale until the service restarts.
 - **The mapping dict.** `COLUMNS` maps each payload key to its `readings` column. Today every name is the same, but the firmware and the schema can now rename fields separately. `READING_COLS` is built from it, and `build_insert()` builds the INSERT from the column list, so a new reading field is a one-line change.
 - **Placeholders.** Values are always passed as `%s` parameters, never put into the SQL text, so a message can never change the SQL (SQL injection). Table and column names cannot be parameters, so they come only from this file. The value list must match the column list one for one, in the same order (build log 17).
-- **The timestamp** is `datetime.now(timezone.utc)`, taken on the first line of `on_message` and passed into `handle_message`. So it is the arrival time, before any reconnect or database query. The ESP32 has no real clock.
+- **The timestamp** is `datetime.now(UTC)`, taken on the first line of `on_message` and passed into `handle_message`. So it is the arrival time, before any reconnect or database query. The ESP32 has no real clock.
 - **Missing keys** are stored as NULL and logged as a WARNING, so a firmware change is noticed.
 - **The payload** is stored in full as `JSONB`, so fields without a column are not lost.
 
@@ -301,6 +301,29 @@ INFO    MQTT connected: Success
 
 Add `LOG_LEVEL=DEBUG` to `.env` to see every stored reading. Stop with Ctrl+C.
 
+### How to test it
+
+Install the test tools once, then run the checks from the repo root:
+
+```
+pip install -r ingest/requirements-dev.txt
+ruff check .
+ruff format --check .
+pytest
+```
+
+`ruff check` finds likely bugs without running the code. `ruff format --check` checks the layout. `pytest` runs the code.
+
+These are **unit tests**: they need no database, broker or `.env`. All startup code is in `main()`, so importing `ingest.py` connects to nothing. The tests replace the database connection with a fake that records each call, and freeze the clock to test outages without waiting.
+
+| Area | What is tested |
+|---|---|
+| `build_insert` | One placeholder per column |
+| `handle_message` | Good messages are stored; bad messages and unknown fans are rejected; missing keys are stored with a warning; the equipment cache skips the query |
+| `on_message` | All five outage paths: database up, outage starts, too soon to retry, retry fails, retry works |
+
+They do not run real SQL, so they cannot catch a mismatch with the schema. Integration tests with a real TimescaleDB are next.
+
 ## 5. Results (outline)
 
 To write after the SQL queries step.
@@ -325,6 +348,7 @@ To write at the end of the phase.
 - Ingest time, not device time; lost messages during a database outage are counted, not recovered.
 - No broker password yet.
 - Schema changes by hand until migrations.
+- The rig sends all 14 readings every second. Real field devices (for example, battery-powered LoRaWAN sensors) often split readings across messages, or send a value only when it changes. There, a missing field may only mean that its message has not arrived. A real fleet would need to track how old each field is.
 - Next: Kafka (phase 2), so every model reads the same live stream.
 
 ---
@@ -344,3 +368,4 @@ To write at the end of the phase.
 | 13 Nov 2026 | Logging; broker retried at startup; clean stop on Ctrl+C |
 | 13 Nov 2026 | Code review of `ingest.py`; database down at startup handled |
 | 12 Nov 2026 | Database outages survived: drop, count and reconnect, verified with a gap query |
+| 7 Dec 2026 | Unit tests for the ingest service: messages and all five outage paths |
