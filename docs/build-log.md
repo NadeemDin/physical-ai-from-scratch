@@ -270,3 +270,16 @@ Exit with **Ctrl+A, then K, then Y**. This only matters while building; the fini
 **Why:** the startup `try` set `conn = None` and `db_down_since`, but the outage-state block (`db_down_since = None` and the others) came **after** it in the file. Top-level code runs top to bottom, so the later line reset `db_down_since` to `None`. `on_message` then thought the database was up and used `conn`, which was `None`.
 
 **Fix:** move the outage-state block above the startup `try`. Tested: "database back after 19 s, 18 messages lost", then rows stored again.
+
+
+---
+
+## 20. A test left a changed value behind for later tests
+
+**When:** 7 Dec 2026, reviewing the ingest unit tests
+
+**What happened:** all the tests passed, but after `test_outage_starts_when_execute_fails`, `next_reconnect_at` stayed at 105.0 for every later test.
+
+**Why:** `monkeypatch` puts back the original value after each test, but only for values that were set through `monkeypatch`. This test had no Arrange line for `next_reconnect_at`. `on_message` changed it, so nothing put it back. Nothing failed, because the later tests set their own value or did not check it, but a leftover value could make other tests fail depending on the order they run in.
+
+**Fix:** add `monkeypatch.setattr(ingest, "next_reconnect_at", 0.0)` to the test. Rule: if the code under test changes a global, set that global with `monkeypatch` first, even if the starting value does not matter.
