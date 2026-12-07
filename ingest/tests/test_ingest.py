@@ -202,3 +202,26 @@ def test_outage_continues_when_reconnect_fails(monkeypatch):
     assert ingest.db_down_since == 100.0
     assert len(fake.calls) == 0
     assert ingest.conn is fake
+    
+    
+def test_message_stored_when_reconnect_works(monkeypatch):
+    old_fake = FakeConn()
+    new_fake = FakeConn()
+    monkeypatch.setattr(ingest, "conn", old_fake)
+    monkeypatch.setattr(ingest, "equipment_ids", {})
+    monkeypatch.setattr(ingest, "db_down_since", 100.0)
+    monkeypatch.setattr(ingest, "lost_messages", 2)
+    monkeypatch.setattr(ingest, "next_reconnect_at", 105.0)
+    monkeypatch.setattr(ingest.time, "monotonic", lambda: 106.0)
+    msg = FakeMsg("rig/fan1/features", b'{"duty": 40, "rpm": 1440}')
+    monkeypatch.setattr(ingest, "connect_db", lambda: new_fake)
+    
+    ingest.on_message(None, None, msg)
+    
+    assert ingest.lost_messages == 0
+    assert ingest.db_down_since is None
+    assert len(old_fake.calls) == 0
+    assert len(new_fake.calls) == 2
+    assert ingest.conn is new_fake
+    sql, _values = new_fake.calls[1]
+    assert sql == ingest.INSERT_READING_SQL
