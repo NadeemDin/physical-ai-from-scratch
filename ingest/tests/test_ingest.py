@@ -128,7 +128,7 @@ def test_select_skipped_when_equipment_in_cache(fake_conn):
 
 
 def test_message_dropped_when_too_soon_to_reconnect(monkeypatch):
-    fake = FakeConn(equipment_id=None)
+    fake = FakeConn()
     monkeypatch.setattr(ingest, "conn", fake)
     monkeypatch.setattr(ingest, "equipment_ids", {})
     monkeypatch.setattr(ingest, "db_down_since", 100.0)
@@ -152,6 +152,7 @@ def test_outage_starts_when_execute_fails(monkeypatch):
     monkeypatch.setattr(ingest, "db_down_since", None)
     monkeypatch.setattr(ingest, "lost_messages", 0)
     monkeypatch.setattr(ingest.time, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(ingest, "next_reconnect_at", 0.0)
     msg = FakeMsg("rig/fan1/features", b'{"duty": 40, "rpm": 1440}')
 
     ingest.on_message(None, None, msg)
@@ -181,7 +182,7 @@ def test_outage_globals_unchanged_when_database_up(fake_conn, monkeypatch):
 
 
 def test_outage_continues_when_reconnect_fails(monkeypatch):
-    fake = FakeConn(equipment_id=None)
+    fake = FakeConn()
     monkeypatch.setattr(ingest, "conn", fake)
     monkeypatch.setattr(ingest, "equipment_ids", {})
     monkeypatch.setattr(ingest, "db_down_since", 100.0)
@@ -202,8 +203,8 @@ def test_outage_continues_when_reconnect_fails(monkeypatch):
     assert ingest.db_down_since == 100.0
     assert len(fake.calls) == 0
     assert ingest.conn is fake
-    
-    
+
+
 def test_message_stored_when_reconnect_works(monkeypatch):
     old_fake = FakeConn()
     new_fake = FakeConn()
@@ -215,9 +216,9 @@ def test_message_stored_when_reconnect_works(monkeypatch):
     monkeypatch.setattr(ingest.time, "monotonic", lambda: 106.0)
     msg = FakeMsg("rig/fan1/features", b'{"duty": 40, "rpm": 1440}')
     monkeypatch.setattr(ingest, "connect_db", lambda: new_fake)
-    
+
     ingest.on_message(None, None, msg)
-    
+
     assert ingest.lost_messages == 0
     assert ingest.db_down_since is None
     assert len(old_fake.calls) == 0
