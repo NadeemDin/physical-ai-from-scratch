@@ -23,3 +23,15 @@ def test_good_message_is_stored(clean_db):
     
     row = clean_db.execute("SELECT time, equipment_id, duty, payload FROM readings").fetchone()
     assert row == (ts, 1, 40, {"duty": 40})
+    
+    
+def test_value_too_big_is_rejected(clean_db):
+    msg = FakeMsg("rig/fan1/features", b'{"duty": 99999}')
+    ts = datetime(2026, 12, 16, tzinfo=UTC)
+        
+    ingest.handle_message(msg, ts)
+    
+    row = clean_db.execute("SELECT COUNT (*) FROM readings").fetchone()
+    reject_row = clean_db.execute("SELECT topic, raw_bytes, error_type FROM rejected_messages").fetchone()
+    assert row == (0, )
+    assert reject_row == ("rig/fan1/features", b'{"duty": 99999}' , 'NumericValueOutOfRange' )
