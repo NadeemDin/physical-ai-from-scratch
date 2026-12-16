@@ -52,3 +52,13 @@ def test_db():
     conn.close()
     admin.execute(f"DROP DATABASE {TEST_DB}")
     admin.close()
+    
+    
+@pytest.fixture(scope="function")
+def clean_db(test_db, monkeypatch):
+    test_db.execute("TRUNCATE readings, rejected_messages RESTART IDENTITY")
+    monkeypatch.setattr(ingest, "equipment_ids", {})
+    monkeypatch.setattr(ingest, "conn", test_db)
+    yield test_db
+
+
