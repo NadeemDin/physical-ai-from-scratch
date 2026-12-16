@@ -56,6 +56,7 @@ def test_db():
 
 @pytest.fixture(scope="function")
 def clean_db(test_db, monkeypatch):
+    """Empty tables and reset ingest's globals, so each test starts clean."""
     test_db.execute("TRUNCATE readings, rejected_messages RESTART IDENTITY")
     monkeypatch.setattr(ingest, "equipment_ids", {})
     monkeypatch.setattr(ingest, "conn", test_db)
