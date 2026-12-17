@@ -1,4 +1,4 @@
--- Gaps longer than 1.5 s between readings, longest first. 
+-- Gaps longer than 1.5s (normal spacing is 1.0–1.2s) between readings, longest first. 
 -- Includes time between test sessions, not only outages.
 WITH gaps AS (
     SELECT time, lag(time) OVER (ORDER BY time) AS prev_time
