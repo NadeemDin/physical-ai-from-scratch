@@ -322,7 +322,33 @@ These are **unit tests**: they need no database, broker or `.env`. All startup c
 | `handle_message` | Good messages are stored; bad messages and unknown fans are rejected; missing keys are stored with a warning; the equipment cache skips the query |
 | `on_message` | All five outage paths: database up, outage starts, too soon to retry, retry fails, retry works |
 
-They do not run real SQL, so they cannot catch a mismatch with the schema. Integration tests with a real TimescaleDB are next.
+They do not run real SQL, so they cannot catch a mismatch with the schema. The integration tests cover that.
+
+#### Integration tests
+
+These run the real SQL against a real TimescaleDB. They need the database container running and a filled-in `.env`:
+
+```
+docker compose up -d
+pytest -m integration
+```
+
+The tests never touch the `fanrig` database. At the start of a run, a session fixture (`test_db` in `ingest/tests/conftest.py`) creates a separate database, `fanrig_test`, from `db/init/001_schema.sql`. Before each test, the `clean_db` fixture empties `readings` and `rejected_messages`, resets the equipment cache, and points `ingest.conn` at `fanrig_test`. At the end of the run, `fanrig_test` is dropped. Without `.env` or a reachable database, the tests are skipped, not failed.
+
+| Test | What it proves |
+|---|---|
+| Good message | Stored in `readings`, in the right columns, with the payload as JSONB |
+| Value too big for its column | Rejected as `NumericValueOutOfRange`; nothing stored in `readings` |
+| Unknown equipment | Rejected as `UnknownEquipment`; the id is not cached |
+| Invalid bytes | Rejected as `UnicodeDecodeError`; `raw_bytes` keeps the exact bytes |
+
+The integration tests are marked `integration`, so you can choose what to run:
+
+| Command | Runs |
+|---|---|
+| `pytest` | Everything |
+| `pytest -m "not integration"` | Unit tests only: fast, no database needed |
+| `pytest -m integration` | Integration tests only |
 
 ## 5. Results (outline)
 
@@ -367,5 +393,5 @@ To write at the end of the phase.
 | 12 Nov 2026 | Ingest service survives database outages: drop, count, reconnect |
 | 13 Nov 2026 | Logging; broker retried at startup; clean stop on Ctrl+C |
 | 13 Nov 2026 | Code review of `ingest.py`; database down at startup handled |
-| 12 Nov 2026 | Database outages survived: drop, count and reconnect, verified with a gap query |
 | 7 Dec 2026 | Unit tests for the ingest service: messages and all five outage paths |
+| 17 Dec 2026 | Integration tests for the ingest service against a throwaway TimescaleDB |
