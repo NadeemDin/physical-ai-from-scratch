@@ -44,3 +44,41 @@ def test_value_too_big_is_rejected(clean_db):
         b'{"duty": 99999}',
         "NumericValueOutOfRange",
     )
+
+
+def test_unknown_equipment_is_rejected(clean_db):
+    msg = FakeMsg("rig/fan2/features", b'{"duty": 40}')
+    ts = datetime(2026, 12, 17, tzinfo=UTC)
+
+    ingest.handle_message(msg, ts)
+
+    row = clean_db.execute("SELECT COUNT (*) FROM readings").fetchone()
+    reject_row = clean_db.execute(
+        "SELECT topic, raw_bytes, error_type FROM rejected_messages"
+    ).fetchone()
+    assert row == (0,)
+    assert reject_row == (
+        "rig/fan2/features",
+        b'{"duty": 40}',
+        "UnknownEquipment",
+    )
+    assert "fan2" not in ingest.equipment_ids
+
+
+def test_invalid_bytes_are_rejected(clean_db):
+    msg = FakeMsg("rig/fan1/features", b"\xff")
+    ts = datetime(2026, 12, 17, tzinfo=UTC)
+
+    ingest.handle_message(msg, ts)
+
+    row = clean_db.execute("SELECT COUNT (*) FROM readings").fetchone()
+    reject_row = clean_db.execute(
+        "SELECT topic, raw, raw_bytes, error_type FROM rejected_messages"
+    ).fetchone()
+    assert row == (0,)
+    assert reject_row == (
+        "rig/fan1/features",
+        r"\xff",
+        b"\xff",
+        "UnicodeDecodeError",
+    )
