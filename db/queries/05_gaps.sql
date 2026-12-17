@@ -5,9 +5,9 @@ WITH gaps AS (
     FROM readings
 )
 SELECT 
-    prev_time as gap_start,
-    time as gap_end,
-    time - prev_time as gap_length
+    prev_time AS gap_start,
+    time AS gap_end,
+    time - prev_time AS gap_length
 FROM gaps
 WHERE time - prev_time > interval '1.5 seconds'
 ORDER BY gap_length DESC;
