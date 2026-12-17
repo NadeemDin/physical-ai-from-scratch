@@ -1,8 +1,11 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+import pytest
+
 import ingest
 
+pytestmark = pytest.mark.integration
 
 @dataclass
 class FakeMsg:
