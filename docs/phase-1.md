@@ -356,7 +356,7 @@ To write after the SQL queries step.
 
 - What a normal second looks like at 0%, 40%, 60% and 100% duty (table from the first data).
 - First findings: the vibration noise floor, the 6 mA standby current, the tach reading 0 before the blades stop, speed-change overshoot, the probable resonance band, airflow cooling of the hub.
-- Queries: latest reading per fan, per-minute averages with `time_bucket`, finding gaps, rejects by type, the column-vs-payload check.
+- Queries (in `db/queries/`): rows per duty, rejects by type, latest reading per fan, per-minute averages with `time_bucket`, gaps per fan, the column-vs-payload check.
 - Evidence that the pipeline works: rows per second, gaps found, rejects found.
 - Findings to include (12 Nov 2026):
   - Normal spacing between readings is 1.00–1.20 s, so a gap threshold of 1.5 s ignores timing wobble but catches one missed message.
@@ -364,6 +364,14 @@ To write after the SQL queries step.
   - A gap shows *that* data is missing, not *why* (service stopped, database down or ESP32 offline look the same). The reason is in the ingest log or the last will; later, an `events` table can record it.
   - RPM alternates between two values (about 1410 and 1440 at 40% duty). This is the measurement resolution, not a speed change: 2 pulses per turn counted over about 1 s gives steps of 30 RPM.
   - A one-second spike (`a_peak` 2.24 against about 0.6 normally, mostly on Z) during testing: a transient, probably a bump. It shows why the rig must be fixed in place before recording.
+- Findings to include (17 Dec 2026). **From test data:** the rig was not fixed in place and the hub sensor mount was loose, so these are early observations to check against the controlled baseline:
+  - The table mixes test sessions back to 11 Nov. Results must use fixed time windows (or a cleared table) for one controlled run.
+  - All 15 rejects came from `scripts/send_bad_messages.sh`. No real message from the rig has been rejected in about 10 hours of readings.
+  - Every typed column checked so far (`duty`, `rpm`, `current_ma`) matches `payload` in every row.
+  - Vibration (`ax_rms`) rises slowly from 40% to 80% duty (about 0.22 to 0.30), then more than doubles at 100% (about 0.68), while RPM rises only 22%. Something changes near 3000 RPM: a resonance, or the loose sensor. To check on the baseline.
+  - Current overshoots briefly at each step up in duty, then settles (for example, 214 mA to 208 mA at 100%).
+  - Readings stall for 2–4 s around each duty change. The cause is not known yet.
+  - Standby at 0% duty: 6.2 mA, vibration about 0.075 (the noise floor).
 
 ## 6. Limitations and next steps (outline)
 
@@ -395,3 +403,4 @@ To write at the end of the phase.
 | 13 Nov 2026 | Code review of `ingest.py`; database down at startup handled |
 | 7 Dec 2026 | Unit tests for the ingest service: messages and all five outage paths |
 | 17 Dec 2026 | Integration tests for the ingest service against a throwaway TimescaleDB |
+| 17 Dec 2026 | SQL queries on the data: averages, gaps, rejects and a column-vs-payload check |
