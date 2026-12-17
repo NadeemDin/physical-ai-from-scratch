@@ -172,5 +172,11 @@ Each entry records what I chose, why, and what else I considered.
 ## Unit tests use a fake database connection (7 Dec 2026)
 **Decision:** the ingest unit tests replace the database connection with a small fake class that records every call. They test the Python side of the pipeline only.
 **Why:** it lets me simulate how my code interacts with a database, without needing one. The tests are lightweight, fast and repeatable. The fake can also fail on demand, so I can test an outage without stopping a real database.
-**Limit:** they cannot catch a schema mismatch, because that happens on the database side. Integration tests with a real TimescaleDB will cover that.
+**Limit:** They cannot catch a schema mismatch, because that happens on the database side. Integration tests with a real TimescaleDB will cover that.
 **Alternatives:** run every test against a real database. Closer to real use, but slower, it needs Docker running, and outages are hard to create on purpose.
+
+## Integration tests use a separate throwaway database (17 Dec 2026)
+**Decision:** the integration tests run against a real TimescaleDB database, `fanrig_test`, on the same Postgres server. At the start of a test run, a session fixture creates it from the real schema file (`db/init/001_schema.sql`). Before each test, a second fixture empties `readings` and `rejected_messages`, resets the equipment cache and points `ingest.conn` at it. At the end of the run, the database is dropped.
+**Why:** the unit tests cannot catch a schema mismatch because a fake connection accepts any SQL. These tests run the real SQL against the real schema, so a wrong column name, a wrong type or a value the database refuses makes a test fail. A separate database means the tests never touch my real `fanrig` data, and every run starts from the same clean state, so the results are repeatable. Using the real schema file means the test schema always matches the file in the repo.
+**Limit:** they need Docker running. Without `.env` or a reachable database they are skipped, not failed. They are marked `integration`, so `pytest -m "not integration"` runs only the fast unit tests.
+**Alternatives:** run the tests against the real `fanrig` database (no setup, but tests would mix with real readings, and cleaning the tables would delete real data). Or rely on the fake connection alone (fast, but blind to anything that happens on the database side).

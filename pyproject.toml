@@ -2,6 +2,8 @@
 testpaths = ["ingest/tests"]
 # Lets tests run "import ingest" without installing it as a package.
 pythonpath = ["ingest"]
+markers = ["integration: needs the Postgres/TimescaleDB container running"]
+
 
 [tool.ruff]
 # Must match the Python version in the Docker images.
