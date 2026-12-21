@@ -222,6 +222,8 @@ Exit with **Ctrl+A, then K, then Y**. This only matters while building; the fini
 | 17 | `ProgrammingError`: the query has 5 placeholders but 4 parameters | Ingest service | Fixed |
 | 18 | Log line prints `%s` literally instead of the values | Ingest service | Fixed |
 | 19 | `AttributeError: 'NoneType' object has no attribute 'execute'` after starting with the database down | Ingest service | Fixed |
+| 20 | A test left a changed value (`next_reconnect_at`) behind for later tests | Ingest tests | Fixed |
+| 21 | CSV backup of `readings` had only the header, no rows | Database backup | Fixed |
 
 ---
 
@@ -283,3 +285,15 @@ Exit with **Ctrl+A, then K, then Y**. This only matters while building; the fini
 **Why:** `monkeypatch` puts back the original value after each test, but only for values that were set through `monkeypatch`. This test had no Arrange line for `next_reconnect_at`. `on_message` changed it, so nothing put it back. Nothing failed, because the later tests set their own value or did not check it, but a leftover value could make other tests fail depending on the order they run in.
 
 **Fix:** add `monkeypatch.setattr(ingest, "next_reconnect_at", 0.0)` to the test. Rule: if the code under test changes a global, set that global with `monkeypatch` first, even if the starting value does not matter.
+
+---
+
+## 21. The CSV backup of `readings` was empty
+
+**When:** 20 Dec 2026, backing up before deleting the test data
+
+**What happened:** `\copy readings TO STDOUT WITH CSV HEADER` made a file of 135 bytes: the header line and no rows. The `pg_dump` backup was fine (20 MB).
+
+**Why:** `readings` is a TimescaleDB hypertable. The table called `readings` is only a parent and holds no rows itself. The rows live in chunk tables underneath it. `\copy` with a table name reads only that table, so it found nothing. A query goes through TimescaleDB, which reads every chunk.
+
+**Fix:** copy a query instead of the table name: `\copy (SELECT * FROM readings ORDER BY time) TO STDOUT WITH CSV HEADER`. The file was then 22 MB. Rule: on a hypertable, back up with a `SELECT`, and check the file size before deleting anything.
