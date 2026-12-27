@@ -350,28 +350,88 @@ The integration tests are marked `integration`, so you can choose what to run:
 | `pytest -m "not integration"` | Unit tests only: fast, no database needed |
 | `pytest -m integration` | Integration tests only |
 
-## 5. Results (outline)
+## 5. Results
 
-To write after the SQL queries step.
+All results come from **one baseline run** on one fan. They describe this rig on this day, not fans in general.
 
-- What a normal second looks like at 0%, 40%, 60% and 100% duty (table from the first data).
-- First findings: the vibration noise floor, the 6 mA standby current, the tach reading 0 before the blades stop, speed-change overshoot, the probable resonance band, airflow cooling of the hub.
-- Queries (in `db/queries/`): rows per duty, rejects by type, latest reading per fan, per-minute averages with `time_bucket`, gaps per fan, the column-vs-payload check.
-- Evidence that the pipeline works: rows per second, gaps found, rejects found.
-- Findings to include (12 Nov 2026):
-  - Normal spacing between readings is 1.00–1.20 s, so a gap threshold of 1.5 s ignores timing wobble but catches one missed message.
-  - An 11.9 s gap in `readings` matched the log line "database back after 11 s, 11 messages lost". The outage shows in the data, not only in the log.
-  - A gap shows *that* data is missing, not *why* (service stopped, database down or ESP32 offline look the same). The reason is in the ingest log or the last will; later, an `events` table can record it.
-  - RPM alternates between two values (about 1410 and 1440 at 40% duty). This is the measurement resolution, not a speed change: 2 pulses per turn counted over about 1 s gives steps of 30 RPM.
-  - A one-second spike (`a_peak` 2.24 against about 0.6 normally, mostly on Z) during testing: a transient, probably a bump. It shows why the rig must be fixed in place before recording.
-- Findings to include (17 Dec 2026). **From test data:** the rig was not fixed in place and the hub sensor mount was loose, so these are early observations to check against the controlled baseline:
-  - The table mixes test sessions back to 11 Nov. Results must use fixed time windows (or a cleared table) for one controlled run.
-  - All 15 rejects came from `scripts/send_bad_messages.sh`. No real message from the rig has been rejected in about 10 hours of readings.
-  - Every typed column checked so far (`duty`, `rpm`, `current_ma`) matches `payload` in every row.
-  - Vibration (`ax_rms`) rises slowly from 40% to 80% duty (about 0.22 to 0.30), then more than doubles at 100% (about 0.68), while RPM rises only 22%. Something changes near 3000 RPM: a resonance, or the loose sensor. To check on the baseline.
-  - Current overshoots briefly at each step up in duty, then settles (for example, 214 mA to 208 mA at 100%).
-  - Readings stall for 2–4 s around each duty change. The cause is not known yet.
-  - Standby at 0% duty: 6.2 mA, vibration about 0.075 (the noise floor).
+### How the baseline was recorded
+
+- **When:** 22 Dec 2026, 10:25:25 to 19:10:26 (UTC), with `scripts/sweep.sh`.
+- **Steps:** a 0% start hold, then up to 100% and back down to 0%, twice, in steps of 20% duty, 25 minutes per step: 21 steps, 8 h 45 min. The turning points (0% and 100%) are held once, not twice. The script logs a timestamp at each step.
+- **Conditions:** the rig sat on the table, taped in place, and was not touched during the run. The hub sensor was taped with Kapton strips. Nothing else ran in the room. The house heating came on at 11:47 (the radiator about 1 m from the rig was switched off), so the room warmed slowly during the run.
+- **Check:** query `08` found 21 steps, each lasting 24:58–24:59, so every step held its full 25 minutes. Before the clean-up, the last 0% step ran on for 21 minutes after the script ended, until the ESP32 was switched off. Those extra rows were deleted.
+
+### Cleaning the table
+
+Earlier data was removed in two stages, after counting first and inside a transaction each time:
+
+```sql
+-- 20 Dec: test data recorded with a loose sensor and an unfixed rig
+-- (backed up first: pg_dump, and \copy (SELECT * FROM readings ORDER BY time) to CSV)
+BEGIN;
+DELETE FROM readings WHERE time < '2026-12-17 13:00';
+TRUNCATE rejected_messages RESTART IDENTITY;
+-- check the counts, then:
+COMMIT;
+
+-- 27 Dec: everything outside the 22 Dec run (36,873 rows deleted, 31,476 kept)
+BEGIN;
+DELETE FROM readings
+WHERE time < '2026-12-22 10:25:25'
+   OR time > '2026-12-22 19:10:26';
+-- check the count, then:
+COMMIT;
+```
+
+### Evidence that the pipeline works
+
+- **31,476 rows** in 8 h 45 min, against about 31,500 expected at one reading a second (99.9%).
+- **5 gaps** over 1.5 s (query `05`), the longest 3.9 s, about 13 s in total. They do not line up with duty changes, so short Wi-Fi drops are the likely cause. A gap shows *that* data is missing, not *why*.
+- **0 rejected messages** in the whole run (query `02`).
+- **0 mismatches** between the typed columns and `payload` (query `06`).
+- Normal spacing between readings is 1.00–1.20 s, so the 1.5 s gap threshold ignores timing wobble but catches one missed message. In an earlier test, an 11.9 s gap in `readings` matched the log line "database back after 11 s, 11 messages lost".
+- RPM moves in steps of 30. The fan sends 2 pulses per turn and the ESP32 counts them for about 1 s, so one pulse more or less changes the reading by 30 RPM. The fan's speed does not change.
+
+### A normal second at each duty level
+
+Averages over every step at that level (queries `04` and `07`):
+
+| Duty | RPM | Current (mA) | Vibration (`ax_rms`) |
+|---|---|---|---|
+| 0% | 0 | 6.2 | 0.077 |
+| 20% | 883 | 21.3 | 0.13 |
+| 40% | 1423 | 45.8 | 0.22 |
+| 60% | 1961 | 81.8 | 0.30 |
+| 80% | 2490 | 135.5 | 0.42 |
+| 100% | 3035 | 215.6 | 1.02 |
+
+- 0% is the noise floor: 6.2 mA standby current, vibration about 0.077.
+- Vibration rises steadily up to 80%, then more than doubles from 80% to 100%, while RPM rises only 22%. This held on the fixed mount, so it is a property of the rig, most likely a resonance near 3000 RPM, not the loose sensor.
+- Current overshoots for about a minute at each step up, then settles (for example, about 223 mA to 215 mA at 100%).
+
+### Up vs down (query `07`)
+
+- RPM and current are the same in both directions at every level.
+- Vibration is the same at 20% and 40%, almost the same at 60% (0.304 down, 0.296 up), and higher going down at 80% (0.445 down, 0.401 up).
+- The 80% difference does not look like a direction effect. The four 80% steps read about 0.39, 0.41, 0.41 and 0.48, in time order: vibration crept up over the day, and the last one came after a sudden change at 16:51 (below).
+- On 17 and 20 Dec, one sweep each way on different days showed a much bigger difference (0.338 vs 0.206 at 80%). On a fixed mount it mostly disappears, so that difference came from the mounting and the day, not the direction.
+
+### Changes during the run
+
+- **16:51:** in the middle of the second 100% step, vibration dropped suddenly from about 1.05 to 0.94 and stayed there, with RPM and current unchanged. A sudden change with no change in speed points to something mechanical, such as the rig or sensor shifting slightly. The next 80% step read about 0.48, against about 0.41 before.
+- **Slow drift:** vibration at the same duty rose a little over the day. The room warmed from 11:47, which may explain it. The temperature columns are not analysed yet.
+
+### Earlier data, checked on the baseline
+
+From the test runs (to 17 Dec) and the 17/20 Dec sweeps, recorded with a loose sensor or on a different mount:
+
+| Earlier observation | On the baseline |
+|---|---|
+| 40% vibrated more than 60% (17/20 Dec sweeps) | Gone: vibration rises steadily. It came from the mounting. |
+| Vibration more than doubles at 100% | Still there, and larger on the table (about 1.02, against about 0.7 before). A property of the rig. |
+| Current overshoots at each step up | Still there. |
+| 2–4 s stalls at duty changes | Gone: each new step starts about 1 s after the last ends. |
+| Standby 6.2 mA, noise floor about 0.075 | Confirmed. |
 
 ## 6. Limitations and next steps (outline)
 

@@ -7,6 +7,7 @@ import ingest
 
 pytestmark = pytest.mark.integration
 
+
 @dataclass
 class FakeMsg:
     topic: str

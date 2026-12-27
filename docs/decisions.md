@@ -180,3 +180,25 @@ Each entry records what I chose, why, and what else I considered.
 **Why:** the unit tests cannot catch a schema mismatch because a fake connection accepts any SQL. These tests run the real SQL against the real schema, so a wrong column name, a wrong type or a value the database refuses makes a test fail. A separate database means the tests never touch my real `fanrig` data, and every run starts from the same clean state, so the results are repeatable. Using the real schema file means the test schema always matches the file in the repo.
 **Limit:** they need Docker running. Without `.env` or a reachable database they are skipped, not failed. They are marked `integration`, so `pytest -m "not integration"` runs only the fast unit tests.
 **Alternatives:** run the tests against the real `fanrig` database (no setup, but tests would mix with real readings, and cleaning the tables would delete real data). Or rely on the fake connection alone (fast, but blind to anything that happens on the database side).
+
+## Remove the test data before recording a baseline (20 Dec 2026)
+**Decision:** before I recorded a baseline, I deleted every reading from before 17 Dec 13:00 and emptied `rejected_messages`. I backed up both tables first (pg_dump and CSV). I kept a few stray 0% rows from 17 Dec 13:22, because they are real readings and the query time windows skip them.
+**Why:** the old data was recorded with a loose hub sensor and a rig that was not fixed in place. Either one can cause vibration effects by itself, for example the jump at 100%. Mixed with the baseline, there would be no way to tell which rows to trust. The rejected messages all came from `send_bad_messages.sh`, not from the rig.
+**Alternatives:** keep the old data and filter it out with time windows in every query. Possible, but every query would need the filter, and one forgotten filter would mix bad data into the results.
+
+## Record the baseline in both directions (17 and 20 Dec 2026)
+**Decision:** I recorded one sweep going down (17 Dec, 100 → 0%) and one going up (20 Dec, 0 → 100%), at 0, 20, 40, 60, 80 and 100% duty, about 30 minutes per step.
+**Why:** if a reading is the same at a duty level whichever way the fan gets there, it depends on speed alone. If it differs, something else is involved, such as the order, the motor warming up, or settling time.
+**Result:** RPM and current match in both directions (within 1 RPM and about 1 mA). Vibration (`ax_rms`) does not match from 40% up. The biggest difference is at 80%: 0.338 going down, 0.206 going up. Vibration also does not rise smoothly with speed: 40% is higher than 60% in both sweeps.
+**Limit:** the two sweeps were on different days, with manual step changes of uneven length (20 to 54 minutes). So a difference can come from the direction or from the day: the rig position, the sensor tape or the room temperature. One sweep each way cannot separate these.
+**Alternatives:** a single sweep in one direction. Faster, but it cannot show whether order matters at all.
+
+## The baseline is one scripted, uninterrupted run (21 Dec 2026)
+**Decision:** the baseline is one run of `scripts/sweep.sh`: a 0% start hold, then up, down, up, down (20 to 100%), 25 minutes per step, about 8 h 45 min in total. The rig sits on the table and is not touched during the run. The script logs a timestamp at every step. After the run, I delete all readings from before its start, so the table holds only this run.
+**Why:** the 17 and 20 Dec sweeps showed a vibration difference, but different days could explain it. Several sweeps in both directions, in one run, on one day, in one position, remove that doubt. The script makes every step the same length, and the log records the exact step times, so I no longer have to find them afterwards with queries.
+**Alternatives:** keep the manual sweeps (uneven step lengths, times found afterwards). Or use shorter steps, such as 10 minutes: RPM and current settle in 1 to 2 minutes, but vibration was still changing after 15 minutes, so short steps would miss the slow changes I want to study.
+
+## No `runs` table: time windows now, `events` later (18 Dec 2026)
+**Decision:** I do not add a `runs` table to label test runs. Queries use time windows for now. Labelled time ranges (schedules, maintenance, faults, tests) will go in the `events` table, as part of the labelling UI design.
+**Why:** real equipment runs all the time or on a schedule. It has no "runs", so a `runs` table would only exist for my tests. A general `events` table covers tests and real-world events with one design.
+**Alternatives:** a `runs` table now. Quick, but it is test scaffolding that the real system would not use.
