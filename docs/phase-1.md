@@ -357,7 +357,7 @@ All results come from **one baseline run** on one fan. They describe this rig on
 ### How the baseline was recorded
 
 - **When:** 22 Dec 2026, 10:25:25 to 19:10:26 (UTC), with `scripts/sweep.sh`.
-- **Steps:** a 0% start hold, then up, down, up, down between 20% and 100%, in steps of 20%, 25 minutes each: 21 steps, 8 h 45 min. The script logs a timestamp at each step.
+- **Steps:** a 0% start hold, then up to 100% and back down to 0%, twice, in steps of 20% duty, 25 minutes per step: 21 steps, 8 h 45 min. The turning points (0% and 100%) are held once, not twice. The script logs a timestamp at each step.
 - **Conditions:** the rig sat on the table, taped in place, and was not touched during the run. The hub sensor was taped with Kapton strips. Nothing else ran in the room. The house heating came on at 11:47 (the radiator about 1 m from the rig was switched off), so the room warmed slowly during the run.
 - **Check:** query `08` found 21 steps, each lasting 24:58–24:59, so every step held its full 25 minutes. Before the clean-up, the last 0% step ran on for 21 minutes after the script ended, until the ESP32 was switched off. Those extra rows were deleted.
 

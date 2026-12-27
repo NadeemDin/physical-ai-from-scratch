@@ -27,6 +27,6 @@ docker exec -i timescaledb psql -U rig -d fanrig < db/queries/01_rows_per_duty.s
 
 ## Notes
 
-- The table holds one baseline run, recorded on 22 Dec 2026 from 10:25:25 to 19:10:26 with `scripts/sweep.sh`: a 0% start hold, then up, down, up, down (20 to 100%), 25 minutes per step.
+- The table holds one baseline run, recorded on 22 Dec 2026 from 10:25:25 to 19:10:26 with `scripts/sweep.sh`: a 0% start hold, then up to 100% and back down to 0%, twice, in steps of 20% duty, 25 minutes per step.
 - `04`, `07` and `08` contain fixed times for that run: `04` and `07` a time window, `08` its start time. `07` labels each sweep by the step start times that `08` found. A new run needs new times.
 - `05` cannot tell an outage from the rig being switched off: a gap shows that data is missing, not why.
