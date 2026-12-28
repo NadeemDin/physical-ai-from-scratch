@@ -1,12 +1,12 @@
 import os
 
+import migrate
 import psycopg
 import pytest
 from dotenv import load_dotenv
 
 import ingest
 
-SCHEMA_FILE = ingest.ENV_FILE.parent / "db" / "init" / "001_schema.sql"
 TEST_DB = "fanrig_test"
 
 
@@ -43,8 +43,8 @@ def test_db():
 
     conn = connect(TEST_DB)
     # The real schema file, so the test schema always matches production. Also adds fan1.
-    # read_bytes, not read_text: psycopg's types accept bytes, so Pylance stays quiet.
-    conn.execute(SCHEMA_FILE.read_bytes())
+    # Built by the real migrations, so the test schema always matches production.
+    migrate.migrate(conn)
 
     yield conn
 
