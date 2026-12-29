@@ -42,7 +42,7 @@ def test_db():
     admin.execute(f"CREATE DATABASE {TEST_DB}")
 
     conn = connect(TEST_DB)
-    # The real schema file, so the test schema always matches production. Also adds fan1.
+
     # Built by the real migrations, so the test schema always matches production.
     migrate.migrate(conn)
 

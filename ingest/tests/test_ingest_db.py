@@ -15,7 +15,9 @@ class FakeMsg:
 
 
 def test_schema_creates_fan1(test_db):
-    row = test_db.execute("SELECT equipment_id, mqtt_id FROM equipment").fetchone()
+    row = test_db.execute(
+        "SELECT equipment_id, mqtt_id FROM equipment WHERE mqtt_id = 'fan1'"
+    ).fetchone()
 
     assert row == (1, "fan1")
 
