@@ -186,7 +186,7 @@ The **dead-letter table**: every message the ingest service could not store, kep
 
 ### How the schema is applied
 
-The schema SQL file runs automatically the first time the database starts with an empty volume. It also creates the rig's site, system and equipment rows. Changes to an existing database must be run by hand as well, and the file updated to match, so a fresh rebuild gives the same result. Proper **migrations** (numbered change files that run in order) are planned for when the stack moves to Kubernetes.
+The database starts empty: `docker compose up -d` does not create any tables. I then run `python db/migrate.py` by hand. It runs the numbered SQL files in `db/migrations/` that have not run yet, in order, and logs each one in the `schema_migrations` table. `001_schema.sql` creates the tables and the rig's site, system and equipment rows. `002_add_sim1.sql` adds the first simulated fan. The same command updates an existing database: it runs only the new files. To change the schema, I add a new numbered file and never edit one that has already run.
 
 ---
 
@@ -284,9 +284,11 @@ Values are passed as arguments (`log.info("database: %s", db_name)`), not format
 
 ### How to run it
 
-With the Docker stack running and `.env` filled in:
+With `.env` filled in, start the stack, apply the migrations, then start the service:
 
 ```
+docker compose up -d
+python db/migrate.py
 python3 ingest/ingest.py
 ```
 
@@ -333,7 +335,7 @@ docker compose up -d
 pytest -m integration
 ```
 
-The tests never touch the `fanrig` database. At the start of a run, a session fixture (`test_db` in `ingest/tests/conftest.py`) creates a separate database, `fanrig_test`, from `db/init/001_schema.sql`. Before each test, the `clean_db` fixture empties `readings` and `rejected_messages`, resets the equipment cache, and points `ingest.conn` at `fanrig_test`. At the end of the run, `fanrig_test` is dropped. Without `.env` or a reachable database, the tests are skipped, not failed.
+The tests never touch the `fanrig` database. At the start of a run, a session fixture (`test_db` in `ingest/tests/conftest.py`) creates a separate database, `fanrig_test`, by running the real migrations. Before each test, the `clean_db` fixture empties `readings` and `rejected_messages`, resets the equipment cache, and points `ingest.conn` at `fanrig_test`. At the end of the run, `fanrig_test` is dropped. Without `.env` or a reachable database, the tests are skipped, not failed.
 
 | Test | What it proves |
 |---|---|
@@ -341,6 +343,8 @@ The tests never touch the `fanrig` database. At the start of a run, a session fi
 | Value too big for its column | Rejected as `NumericValueOutOfRange`; nothing stored in `readings` |
 | Unknown equipment | Rejected as `UnknownEquipment`; the id is not cached |
 | Invalid bytes | Rejected as `UnicodeDecodeError`; `raw_bytes` keeps the exact bytes |
+| Simulated fan | `sim1` is added, in the same system as the real fan |
+| Second migration run | Changes nothing in the log |
 
 The integration tests are marked `integration`, so you can choose what to run:
 
@@ -441,7 +445,7 @@ To write at the end of the phase.
 - The sampling loss and the `nan` issue, until the firmware session.
 - Ingest time, not device time; lost messages during a database outage are counted, not recovered.
 - No broker password yet.
-- Schema changes by hand until migrations.
+- Migrations are run by hand, until the stack moves to Kubernetes.
 - The rig sends all 14 readings every second. Real field devices (for example, battery-powered LoRaWAN sensors) often split readings across messages, or send a value only when it changes. There, a missing field may only mean that its message has not arrived. A real fleet would need to track how old each field is.
 - Next: Kafka (phase 2), so every model reads the same live stream.
 
@@ -464,3 +468,4 @@ To write at the end of the phase.
 | 7 Dec 2026 | Unit tests for the ingest service: messages and all five outage paths |
 | 17 Dec 2026 | Integration tests for the ingest service against a throwaway TimescaleDB |
 | 17 Dec 2026 | SQL queries on the data: averages, gaps, rejects and a column-vs-payload check |
+| 29 Dec 2026 | Database migrations with a small runner; first simulated fan (`sim1`) added |

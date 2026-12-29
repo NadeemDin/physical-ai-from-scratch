@@ -1,7 +1,7 @@
 [tool.pytest.ini_options]
 testpaths = ["ingest/tests"]
 # Lets tests run "import ingest" without installing it as a package.
-pythonpath = ["ingest"]
+pythonpath = ["ingest", "db"]
 markers = ["integration: needs the Postgres/TimescaleDB container running"]
 
 
@@ -19,4 +19,4 @@ select = [
 ]
 
 [tool.pyright]
-extraPaths = ["ingest"]
+extraPaths = ["ingest", "db"]
