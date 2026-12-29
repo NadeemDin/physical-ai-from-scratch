@@ -43,8 +43,6 @@ My background is in industrial data engineering: onboarding building-automation 
 
 ## Roadmap
 
-## Roadmap
-
 🟩 Done · 🟨 In progress · ⬜️ Not started
 
 ### Core: physical AI on a single machine
