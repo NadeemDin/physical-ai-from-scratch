@@ -187,6 +187,7 @@ The **dead-letter table**: every message the ingest service could not store, kep
 ### How the schema is applied
 
 The database starts empty: `docker compose up -d` does not create any tables. I then run `python db/migrate.py` by hand. It runs the numbered SQL files in `db/migrations/` that have not run yet, in order, and logs each one in the `schema_migrations` table. `001_schema.sql` creates the tables and the rig's site, system and equipment rows. `002_add_sim1.sql` adds the first simulated fan. The same command updates an existing database: it runs only the new files. To change the schema, I add a new numbered file and never edit one that has already run.
+
 ---
 
 ## 4. Ingest service

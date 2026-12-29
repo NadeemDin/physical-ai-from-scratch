@@ -6,7 +6,7 @@ pytestmark = pytest.mark.integration
 
 def test_sim1_is_added(test_db):
     row = test_db.execute(
-        "SELECT system_id, name FROM equipment where mqtt_id = 'sim1'"
+        "SELECT system_id, name FROM equipment WHERE mqtt_id = 'sim1'"
     ).fetchone()
 
     assert row == (1, "Simulated fan 1")
