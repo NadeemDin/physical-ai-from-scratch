@@ -1,3 +1,5 @@
+"""Replay script. Sends recorded fan readings to MQTT as a live simulated fan."""
+
 READ_BASELINE_SQL = """
 SELECT r.payload
 FROM readings AS r
