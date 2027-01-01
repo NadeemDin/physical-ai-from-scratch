@@ -3,6 +3,7 @@ import replay
 
 class FakeClient:
     """Records every publish() call instead of sending to MQTT."""
+
     def __init__(self):
         self.calls = []
 

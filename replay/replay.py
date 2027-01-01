@@ -1,6 +1,7 @@
 """Replay script. Sends recorded fan readings to MQTT as a live simulated fan."""
 
 import json
+import time
 
 READ_BASELINE_SQL = """
 SELECT r.payload
@@ -23,3 +24,13 @@ def publish_row(client, mqtt_id, payload):
     topic = f"rig/{mqtt_id}/features"
     text = json.dumps(payload)
     client.publish(topic, text)
+
+
+def replay_rows(rows, send, interval):
+    """Send each row in order, one every interval in seconds."""
+    next_send = time.monotonic()
+    for row in rows:
+        wait = next_send - time.monotonic()
+        time.sleep(max(0, wait))
+        send(row)
+        next_send += interval
