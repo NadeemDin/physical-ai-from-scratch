@@ -1,5 +1,7 @@
 """Replay script. Sends recorded fan readings to MQTT as a live simulated fan."""
 
+import json
+
 READ_BASELINE_SQL = """
 SELECT r.payload
 FROM readings AS r
@@ -13,3 +15,9 @@ ORDER BY r.time
 def read_baseline_rows(conn, mqtt_id, start_time, end_time):
     rows = conn.execute(READ_BASELINE_SQL, (mqtt_id, start_time, end_time)).fetchall()
     return [row[0] for row in rows]
+
+
+def publish_row(client, mqtt_id, payload):
+    topic = f"rig/{mqtt_id}/features"
+    text = json.dumps(payload)
+    client.publish(topic, text)
