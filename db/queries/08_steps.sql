@@ -1,11 +1,13 @@
 -- Each step of the sweep run: when it started, ended and how long it lasted.
 WITH marked AS (
-    SELECT time,
-           duty,
-           CASE WHEN duty IS DISTINCT FROM lag(duty) OVER (ORDER BY time)
+    SELECT r.time,
+           r.duty,
+           CASE WHEN r.duty IS DISTINCT FROM lag(r.duty) OVER (ORDER BY r.time)
                 THEN 1 ELSE 0 END AS is_change
-    FROM readings
-    WHERE time >= '2026-12-22 10:25:25'
+    FROM readings AS r
+    JOIN equipment AS e ON r.equipment_id = e.equipment_id
+    WHERE r.time >= '2026-12-22 10:25:25'
+    AND e.mqtt_id = 'fan1'
 ),
 numbered AS (
     SELECT time,
