@@ -13,11 +13,13 @@ ORDER BY r.time
 
 
 def read_baseline_rows(conn, mqtt_id, start_time, end_time):
+    """Return one fan's payloads between two times (both included), oldest first."""
     rows = conn.execute(READ_BASELINE_SQL, (mqtt_id, start_time, end_time)).fetchall()
     return [row[0] for row in rows]
 
 
 def publish_row(client, mqtt_id, payload):
+    """Publish one payload as JSON to the fan's features topic."""
     topic = f"rig/{mqtt_id}/features"
     text = json.dumps(payload)
     client.publish(topic, text)
