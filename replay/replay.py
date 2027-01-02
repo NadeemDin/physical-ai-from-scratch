@@ -5,6 +5,7 @@ import logging
 import os
 import time
 from datetime import UTC, datetime
+from itertools import cycle
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
@@ -59,7 +60,7 @@ def publish_row(client, mqtt_id, payload):
 
 
 def replay_rows(rows, send, interval):
-    """Send each row in order, one every interval in seconds."""
+    """Send each row in order, one every interval seconds."""
     next_send = time.monotonic()
     for row in rows:
         wait = next_send - time.monotonic()
@@ -96,7 +97,16 @@ def main():
     log.info("mqtt host: %s", mqtt_host)
 
     log.info("replaying as %s, Ctrl+C to stop", SIM_FAN)
-    replay_rows(rows, lambda row: publish_row(client, SIM_FAN, row), INTERVAL_S)
+
+    try:
+        replay_rows(
+            cycle(rows), lambda row: publish_row(client, SIM_FAN, row), INTERVAL_S
+        )
+    except KeyboardInterrupt:
+        log.info("stopping")
+    finally:
+        client.disconnect()
+        client.loop_stop()
 
 
 if __name__ == "__main__":
