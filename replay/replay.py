@@ -7,8 +7,10 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import paho.mqtt.client as mqtt
 import psycopg
 from dotenv import load_dotenv
+from paho.mqtt.enums import CallbackAPIVersion
 
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 log = logging.getLogger("replay")
@@ -16,6 +18,9 @@ log = logging.getLogger("replay")
 BASELINE_FAN = "fan1"
 BASELINE_START = datetime(2026, 12, 22, 10, 25, 25, tzinfo=UTC)
 BASELINE_END = datetime(2026, 12, 22, 19, 10, 26, tzinfo=UTC)
+
+SIM_FAN = "sim1"
+INTERVAL_S = 1
 
 
 READ_BASELINE_SQL = """
@@ -82,6 +87,16 @@ def main():
         log.info("database connected")
         rows = read_baseline_rows(conn, BASELINE_FAN, BASELINE_START, BASELINE_END)
         log.info("read %s rows", len(rows))
+
+    mqtt_host = os.getenv("MQTT_HOST", "localhost")
+    mqtt_port = int(os.getenv("MQTT_PORT", "1883"))
+    client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id="replay")
+    client.connect(mqtt_host, mqtt_port)
+    client.loop_start()
+    log.info("mqtt host: %s", mqtt_host)
+
+    log.info("replaying as %s, Ctrl+C to stop", SIM_FAN)
+    replay_rows(rows, lambda row: publish_row(client, SIM_FAN, row), INTERVAL_S)
 
 
 if __name__ == "__main__":
